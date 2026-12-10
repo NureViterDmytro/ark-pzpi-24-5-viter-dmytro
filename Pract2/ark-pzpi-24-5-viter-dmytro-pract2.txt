@@ -1,0 +1,245 @@
+﻿
+Харківський національний університет радіоелектроніки
+Факультет комп’ютерних наук
+Катедра програмної інженерії
+
+
+
+
+
+ЗВІТ
+до практичного завдання № 2
+з дисципліни «Аналіз та рефакторинґ коду»
+на тему: «Методи рефакторингу коду програмного забезпечення»
+ 
+
+
+Виконав
+ст. гр. ПЗПІ-24-5
+Вітер Дмитро
+
+Перевірив
+ст. викладач катедри ПІ
+Сокорчук Ігор Петрович
+
+
+
+
+
+
+Харків 2026
+     1 ІСТОРІЯ ЗМІН
+№ДатаВерсія звітуОпис змін та виправлень110.11.20260.1Створено розділ «Завдання»210.11.20260.1Створено розділ «Опис виконаної роботи»310.11.20260.1Створено розділ «Висновки»410.11.20260.1Створено розділ «Використані джерела»
+
+
+     2 ЗАВДАННЯ
+     У межах цього практичного заняття переді мною стоїть завдання дослідити та практично застосувати три методи рефакторингу коду із книги Мартіна Фаулера «Refactoring. Improving the Design of Existing Code». Необхідно обрати три унікальні методи рефакторингу, підготувати демонстраційні приклади програмного коду мовою програмування Java до та після застосування кожного методу, проаналізувати проблеми початкової реалізації, обґрунтувати доцільність обраних перетворень та пояснити технічні переваги отриманого коду.
+
+     3 ОПИС ВИКОНАНОЇ РОБОТИ
+     Під час виконання практичного заняття було детально опрацьовано теоретичні засади та практичні прийоми рефакторингу об’єктно-орієнтованого коду на мові програмування Java відповідно до класичного каталогу методів Мартіна Фаулера. Для демонстрації перетворень було обрано три методи: Remove Setting Method, Replace Parameter with Explicit Methods та Pull Up Field (див. додаток Б, рис. Б.1 - Б.2). Усі практичні приклади реалізовано у вигляді окремих Java-класів у середовищі розробки IntelliJ IDEA та завантажено до репозиторію GitHub.
+     На першому етапі роботи було досліджено та застосовано метод Remove Setting Method (видалення методу встановлення значення поля) (див. додаток Б, рис. Б.3). У початковому класі OrderBefore (див. додаток Б, рис. Б.4 та додаток В, п. В.1) поле orderId, яке представляє унікальний ідентифікатор замовлення, ініціалізується в конструкторі, проте має відкритий метод setOrderId(...). Така реалізація створює ризик випадкового перезапису незмінного атрибута після створення об’єкта та робить контракт класу неоднозначним. Після застосування рефакторингу у класі OrderAfter (див. додаток Б, рис. Б.5 та додаток В, п. В.2) зайвий сеттер було повністю видалено, а саме поле orderId оголошено з модифікатором final, тоді як змінюваним залишено лише поле суми замовлення totalAmount. Це посилило інкапсуляцію, гарантувало незмінність ідентифікатора на рівні компілятора та захистило інваріанти сутності.
+     На другому етапі було розглянуто метод Replace Parameter with Explicit Methods (заміна параметра на чіткі окремі методи) (див. додаток Б, рис. Б.6). У початковому класі PriceCalculatorBefore (див. додаток Б, рис. Б.7 та додаток В, п. В.3) метод applyAdjustment(...) приймає керуючий строковий параметр operationType та виконує різні обчислення через умовне розгалуження if/else для значень "DISCOUNT" і "TAX", викидаючи виняток IllegalArgumentException у разі передачі невідомого рядка. Це знижує читабельність у місці виклику та створює ризик помилок через неправильне написання констант. У результаті рефакторингу у класі PriceCalculatorAfter (див. додаток Б, рис. Б.8 та додаток В, п. В.4) універсальний метод із параметром-перемикачем було замінено на два окремі самодокументовані методи applyDiscount(...) та applyTax(...). Завдяки цьому зникло умовне гілкування, зменшилася цикломатична складність коду, а коректність викликів стала перевірятися на етапі компіляції.
+     На третьому етапі роботи було застосовано метод Pull Up Field (перенесення спільного поля в базовий клас) (див. додаток Б, рис. Б.9). У початковій ієрархії класів VehiclesBefore (див. додаток Б, рис. Б.10 та додаток В, п. В.5) два дочірні класи CarBefore та MotorcycleBefore, що успадковуються від порожнього базового класу VehicleBefore, містять абсолютно ідентичне поле registrationNumber та однаковий метод доступу getRegistrationNumber(). Таке дублювання ускладнює супровід коду та порушує принцип DRY (Don't Repeat Yourself). Після проведення рефакторингу у файлі VehiclesAfter (див. додаток Б, рис. Б.10 та додаток В, п. В.6) спільне поле registrationNumber із модифікатором protected та відповідний гетер було перенесено до батьківського класу VehicleAfter. Це дозволило повністю прибрати повторення коду у підкласах CarAfter і MotorcycleAfter та спростити подальше розширення ієрархії транспортних засобів.
+     Узагальнені підсумки щодо впливу рефакторингу на якість програмного коду та перелік опрацьованої літератури оформлено на завершальних слайдах презентації (див. додаток Б, рис. Б.11 - Б.12).
+     
+
+
+     4 ВИСНОВКИ
+     Під час виконання практичного заняття було досягнуто поставленої мети та закріплено практичні навички ідентифікації проблемних ділянок у коді й проведення рефакторингу програмного забезпечення мовою Java з використанням методів із каталогу Мартіна Фаулера. Зокрема, було практично застосовано метод Remove Setting Method (див. додаток В, п. В.1 - В.2), що дозволило захистити незмінні поля об’єкта від випадкової модифікації та посилити інкапсуляцію; метод Replace Parameter with Explicit Methods (див. додаток В, п. В.3 - В.4), який усунув умовне розгалуження за керуючим параметром і підвищив типобезпеку та читабельність інтерфейсу; а також метод Pull Up Field (див. додаток В, п. В.5 - В.6), за допомогою якого було ліквідовано дублювання спільних полів у підкласах і спрощено ієрархію наслідування. У результаті проведених перетворень покращено структуру, зрозумілість та супроводжуваність кодової бази без зміни її зовнішньої поведінки.
+
+
+     5 ВИКОРИСТАНІ ДЖЕРЕЛА
+1. Fowler M. Refactoring: Improving the Design of Existing Code / M. Fowler. — Boston : Addison-Wesley Professional, 1999. — 464 p. 
+2. Мартін Р. Ч. Чистий код: створення, аналіз і рефакторинг / Р. Ч. Мартін ; пер. з англ. — Київ : Видавнича група «Дніпро», 2019. — 464 с. 
+3. Блох Дж. Java. Ефективне програмування / Дж. Блох. — Київ : ТОВ «Дніпро», 2018. — 416 с.
+
+     ДОДАТОК А
+     Відеозапис
+     Відеозапис доповіді: https://youtu.be/ZAHOHMwvasc 
+     Хронологічний опис відеозапису:
+     00:00 - Вступ: сутність рефакторингу та його роль у покращенні якості коду.
+     01:20 - Огляд обраних методів рефакторингу з каталогу Мартіна Фаулера.
+     02:30 - Метод Remove Setting Method: суть проблеми та принцип вирішення.
+     03:51 - Remove Setting Method: аналіз коду до рефакторингу (клас OrderBefore).
+     04:48 - Remove Setting Method: результат після рефакторингу (клас OrderAfter).
+     05:46 - Метод Replace Parameter with Explicit Methods: теоретичні засади та переваги.
+     07:01 - Replace Parameter with Explicit Methods: порівняння реалізацій до та після.
+     08:14 - Метод Pull Up Field: усунення дублювання полів у ієрархії класів.
+     09:27 - Pull Up Field: практичний розбір коду до та після перенесення поля.
+     10:28 - Загальні висновки доповіді та перелік використаних джерел.
+
+
+
+     ДОДАТОК Б
+     Слайди презентації
+
+Рисунок Б.1 — Титульний слайд: тема та мета доповіді з рефакторингу коду
+
+
+Рисунок Б.2 — Перелік обраних методів рефакторингу з каталогу Мартіна Фаулера
+
+
+Рисунок Б.3 — Теоретична суть та проблема, яку вирішує метод Remove Setting Method
+
+
+Рисунок Б.4 — Приклад програмного коду OrderBefore до застосування Remove Setting Method
+
+
+Рисунок Б.5 — Приклад програмного коду OrderAfter після застосування Remove Setting Method
+
+
+Рисунок Б.6 — Сутність та переваги методу Replace Parameter with Explicit Methods
+
+
+Рисунок Б.7 — Приклад коду PriceCalculatorBefore до рефакторингу керуючого параметра
+
+
+Рисунок Б.8 — Приклад коду PriceCalculatorAfter після виділення явних методів
+
+
+Рисунок Б.9 — Принцип усунення дублювання полів за допомогою методу Pull Up Field
+
+
+Рисунок Б.10 — Порівняння ієрархії класів до та після застосування Pull Up Field
+
+
+Рисунок Б.11 — Підсумкові висновки доповіді
+
+
+Рисунок Б.12 — Перелік використаних джерел та літератури
+
+
+     ДОДАТОК В
+     Програмний код
+     В.1 Приклад коду до застосування методу Remove Setting Method
+     GitHub репозиторій: https://github.com/NureViterDmytro/ark-pzpi-24-5-viter-dmytro/blob/main/Pract2/pzpi-24-5-viter-dmytro-pract2/OrderBefore.java
+1 package org.example;
+2 
+3 public class OrderBefore {
+4     private String orderId;
+5     private double totalAmount;
+6 
+7     public OrderBefore(String orderId, double totalAmount) {
+8         this.orderId = orderId;
+9         this.totalAmount = totalAmount;
+10     }
+11 
+12     public String getOrderId() {
+13         return orderId;
+14     }
+15 
+16     //Дозволяє змінити ID після створення замовлення(зайвий сеттер)
+17     public void setOrderId(String orderId) {
+18         this.orderId = orderId;
+19     }
+20 
+21     public double getTotalAmount() {
+22         return totalAmount;
+23     }
+24 
+25     public void setTotalAmount(double totalAmount) {
+26         this.totalAmount = totalAmount;
+27     }
+28 }
+
+     
+     В.2 Приклад коду після застосування методу Remove Setting Method
+     GitHub репозиторій: https://github.com/NureViterDmytro/ark-pzpi-24-5-viter-dmytro/blob/main/Pract2/pzpi-24-5-viter-dmytro-pract2/OrderAfter.java
+1 package org.example;
+2 
+3 public class OrderAfter {
+4     private final String orderId;
+5     private double totalAmount;
+6 
+7     public OrderAfter(String orderId, double totalAmount) {
+8         this.orderId = orderId;
+9         this.totalAmount = totalAmount;
+10     }
+11 
+12     public String getOrderId() {
+13         return orderId;
+14     }
+15 
+16    public double getTotalAmount() {
+17         return totalAmount;
+18     }
+19 
+20     public void setTotalAmount(double totalAmount) {
+21         this.totalAmount = totalAmount;
+22     }
+23 }
+
+
+     В.3 Приклад коду до застосування методу Replace Parameter with Explicit Methods
+     GitHub репозиторій: https://github.com/NureViterDmytro/ark-pzpi-24-5-viter-dmytro/blob/main/Pract2/pzpi-24-5-viter-dmytro-pract2/PriceCalculatorBefore.java
+1 package org.example;
+2 
+3 public class PriceCalculatorBefore {
+4     public double applyAdjustment(double price, String operationType, double value) {
+5         if ("DISCOUNT".equals(operationType)) {
+6             return price - value;
+7         } else if ("TAX".equals(operationType)) {
+8             return price + value;
+9         }
+10         throw new IllegalArgumentException("Unknown operation: " + operationType);
+11     }
+12 }
+      
+     В.4 Приклад коду після застосування методу Replace Parameter with Explicit Methods
+     GitHub репозиторій: https://github.com/NureViterDmytro/ark-pzpi-24-5-viter-dmytro/blob/main/Pract2/pzpi-24-5-viter-dmytro-pract2/PriceCalculatorAfter.java
+1 package org.example;
+2 
+3 public class PriceCalculatorAfter {
+4     public double applyDiscount(double price, double discountAmount) {
+5         return price - discountAmount;
+6     }
+7 
+8     public double applyTax(double price, double taxAmount) {
+9         return price + taxAmount;
+10     }
+11 }
+
+     В.5 Приклад коду до застосування методу Pull Up Field
+     GitHub репозиторій: https://github.com/NureViterDmytro/ark-pzpi-24-5-viter-dmytro/blob/main/Pract2/pzpi-24-5-viter-dmytro-pract2/VehiclesBefore.java
+1 package org.example;
+2 
+3 class VehicleBefore {
+4 }
+5 
+6 class CarBefore extends VehicleBefore {
+7     private String registrationNumber;
+8 
+9     public String getRegistrationNumber() {
+10         return registrationNumber;
+11     }
+12 }
+13 
+14 class MotorcycleBefore extends VehicleBefore {
+15     private String registrationNumber;
+16 
+17     public String getRegistrationNumber() {
+18         return registrationNumber;
+19     }
+20 }
+
+     В.6 Приклад коду після застосування методу Pull Up Field
+     GitHub репозиторій: https://github.com/NureViterDmytro/ark-pzpi-24-5-viter-dmytro/blob/main/Pract2/pzpi-24-5-viter-dmytro-pract2/VehiclesAfter.java
+1 package org.example;
+2 
+3 class VehicleAfter {
+4     protected String registrationNumber;
+5 
+6     public String getRegistrationNumber() {
+7         return registrationNumber;
+8     }
+9 }
+10 
+11 class CarAfter extends VehicleAfter {
+12 }
+13 
+14 class MotorcycleAfter extends VehicleAfter {
+15 }
+
+7
+
+
