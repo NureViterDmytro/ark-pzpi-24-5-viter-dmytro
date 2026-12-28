@@ -1,0 +1,366 @@
+﻿
+Харківський національний університет радіоелектроніки
+Факультет комп’ютерних наук
+Катедра програмної інженерії
+
+
+
+
+
+ЗВІТ
+до лабораторної роботи № 4
+з дисципліни «Аналіз та рефакторинґ коду»
+на тему: «Розробка IoT клієнта (бізнес-логіки та функцій налаштування)»
+ 
+
+
+    Виконав
+ст. гр. ПЗПІ-24-5
+Вітер Дмитро
+    
+    Перевірив
+асистент катедри ПІ
+Дашенков Дмитро Сергійович
+
+
+
+
+
+
+Харків 2026
+1 ІСТОРІЯ ЗМІН
+№ДатаВерсія звітуОпис змін та виправлень124.12.20260.1Створено розділ «Завдання» та описано інженерні рішення224.12.20260.1Описано бізнес-логіку математичної обробки даних та функції налаштування IoT-клієнта324.12.20260.1Додано програмний код модуля iot_client.py у Додаток В424.12.20260.1Сформовано висновки та перелік використаних джерел
+
+
+2 ЗАВДАННЯ
+     У межах лабораторної роботи № 4 необхідно розробити програмне забезпечення для IoT-клієнта (симулятора навчального робототехнічного стенда на базі ESP32), який є частиною програмно-апаратної системи «SyncBot» та взаємодіє з її серверною частиною (FastAPI Web API). 
+     Основні етапи виконання роботи: 
+- розробити будову програмного забезпечення IoT-клієнта;
+- створити UML-діаграму прецедентів (Use Case) для IoT-клієнта;
+- розробити бізнес-логіку (математичну обробку пов’язаних із предметною областю даних) та функції налаштування IoT-клієнта;
+- створити UML-діаграму діяльності (Activity Diagram) для IoT-клієнта;
+- створити програмну реалізацію бізнес-логіки та функцій налаштування IoT-клієнта;
+- перевірити роботу IoT-клієнта, включно з взаємодією із серверною частиною;
+- завантажити створений програмний код у репозиторій GitHub (гілка main) та підготувати відеозапис демонстрації тестування.
+
+     
+
+3 ОПИС ВИКОНАНОЇ РОБОТИ
+     
+     3.1 Інженерні рішення та архітектура
+     
+     Для реалізації IoT-клієнта системи «SyncBot» було обрано підхід програмної симуляції навчального стенда ESP32 мовою Python 3 із використанням виключно стандартної бібліотеки (json, os, random, statistics, time, urllib, datetime). Такий вибір забезпечує кросплатформність, відсутність зовнішніх залежностей, швидке розгортання та пряму взаємодію з локальним сервером [http://127.0.0.1:8000](http://127.0.0.1:8000) за протоколом HTTP REST API.
+     Програмне забезпечення реалізовано у файлі iot_client.py та логічно поділено на 4 блоки:
+- блок налаштувань - завантаження, збереження, валідація та скидання конфігурації у файл iot_config.json;
+- блок бізнес-логіки - математична обробка показників датчиків та обчислення кінематичних параметрів;
+- блок мережевої взаємодії - відправка PATCH та POST запитів до серверного REST API;
+- інтерактивний консольний інтерфейс - меню для тестування функціональності та демонстрації роботи пристрою.
+     Функціональну взаємодію акторів («Оператор / Студент», «Адміністратор», «FastAPI Сервер») з IoT-клієнтом відображено на UML-діаграмі прецедентів, а алгоритм роботи — на UML-діаграмі діяльності (див. додаток Б, рис. Б.1, Б.2).
+     
+
+3.2 Бізнес-логіка(математична обробка даних)
+
+     У межах бізнес-логіки IoT-клієнта реалізовано три основні алгоритми обробки даних предметної області:
+- розрахунок кута повороту сервоприводу (calculate_servo_angle) - перетворює номер цільової комірки (1..cells_count) у кут повороту покажчика методом лінійної інтерполяції між мінімальним (servo_min_angle) та максимальним (servo_max_angle) кутами з обмеженням діапазону (clamping);
+- фільтрація показників ультразвукового датчика (filter_sensor_readings) - приймає серію сирих вимірювань відстані у сантиметрах, обчислює середнє арифметичне (mean_cm), медіану (median_cm) для відсікання випадкових шумних викидів, а також стандартне відхилення (noise_std) для оцінки рівня шуму;
+- детекція наявності предмета (detect_item_presence) - приймає рішення про присутність або відсутність предмета у комірці шляхом порівняння відфільтрованої медіани із заданим пороговим значенням presence_threshold_cm.
+
+3.3  Функції налаштування IoT-клієнта
+
+     Конфігурація пристрою зберігається у JSON-файлі iot_config.json та автоматично створюється при першому запуску. Реалізовано такі функції:
+- завантаження та збереження конфігурації (load_config, save_config) - зчитує параметри підключення та апаратні обмеження стенда (server_url, device_id, telemetry_interval_sec, presence_threshold_cm, servo_min_angle, servo_max_angle, cells_count, simulation_mode);
+- оновлення окремого параметра з валідацією (update_setting) - перевіряє існування ключа, коректність типу даних (int, float, bool, str) та допустимі межі значень перед збереженням;
+- скидання до заводських налаштувань (reset_config) - відновлює параметри за замовчуванням із словника DEFAULT_CONFIG.
+
+3.4 Програмна реалізація та тестування
+     
+     Програмний код IoT-клієнта наведено в додатку В (п. В.1). Під час тестування у парі з запущеним сервером FastAPI було перевірено всі сценарії роботи:
+- перегляд поточної конфігурації з iot_config.json, зміну параметра presence_threshold_cm на 15.0 см та скидання налаштувань до заводських (12.0 см);
+- розрахунок кута повороту сервоприводу для комірки #3 - отримано 72°;
+- фільтрацію серії вимірювань ультразвукового датчика з випадковим шумним викидом для обох сценаріїв (предмет присутній / комірка порожня);
+- повний цикл взаємодії із сервером для комірки #3: PATCH /api/v1/devices/1/state (pointing, HTTP 200), POST /api/v1/telemetry/ (position_update з метриками mean_cm: 10.13, median_cm: 7.43, noise_std: 5.72, item_present: true, HTTP 201), PATCH /api/v1/devices/1/state (idle, HTTP 200) та POST /api/v1/telemetry/ (completed, HTTP 201).
+     
+
+     
+     
+
+
+3 ВИСНОВКИ
+     Під час виконання лабораторної роботи № 4 було розроблено та протестовано програмне забезпечення IoT-клієнта (симулятора навчального стенда ESP32) для програмно-апаратної системи «SyncBot». У ході роботи:
+- розроблено архітектуру IoT-клієнта мовою Python з використанням стандартної бібліотеки та HTTP REST API для взаємодії з серверною частиною на базі FastAPI;
+- реалізовано бізнес-логіку математичної обробки даних: розрахунок цільового кута повороту сервоприводу методом лінійної інтерполяції, медіанну та середньоарифметичну фільтрацію шумних показників ультразвукового датчика з оцінкою стандартного відхилення, а також детекцію наявності предмета в комірці;
+- реалізовано функції налаштування пристрою зі збереженням конфігурації у форматі JSON (iot_config.json), валідацією вхідних параметрів та можливістю скидання до заводських значень;
+- створено UML-діаграму прецедентів (Use Case) та UML-діаграму діяльності (Activity Diagram) для IoT-клієнта;
+- проведено успішне функціональне тестування всіх режимів роботи IoT-клієнта, включно з повним циклом обміну даними із сервером (PATCH оновлення стану стенда та POST відправка телеметрії зі статусами 200 OK і 201 Created).
+
+
+5 ВИКОРИСТАНІ ДЖЕРЕЛА
+1. Python 3 Standard Library Documentation (urllib, statistics, json) [Електронний ресурс]. — Режим доступу: https://docs.python.org/3/library/ (дата звернення: 23.12.2026).
+2. FastAPI Documentation [Електронний ресурс]. — Режим доступу: https://fastapi.tiangolo.com/ (дата звернення: 23.12.2026).
+3. ДСТУ 3008:2015. Інформація та документація. Звіти у сфері науки і техніки. Структура та правила оформлювання. — Київ : ДП «УкрНДНЦ», 2016. — 31 с. 
+4. ДСТУ 8302:2015. Інформація та документація. Бібліографічний запис. Загальні вимоги та правила складання. — К. : ДП «УкрНДНЦ», 2016. — 16 с.
+ 
+
+ДОДАТОК А
+     Відеозапис
+     Відеозапис: https://youtu.be/zjFV8k572hE
+     Хронологічний опис відеозапису:
+- 00:00 - Вступ і структура проєкту SyncBot IoT 
+- 00:20 - Огляд коду бізнес-логіки та функцій налаштування (iot_client.py) 
+- 01:08 - Тестування функцій налаштування (перегляд, зміна, скидання) 
+- 01:49 - Тестування бізнес-логіки (кут сервоприводу та фільтрація датчика) 
+- 2:36 - Повний цикл взаємодії з FastAPI сервером і відправка телеметрії та підсумки тестування 
+
+ДОДАТОК Б
+     Графічні матеріали (діаграми)
+
+Рисунок Б.1 — UML-діаграма прецедентів (Use Case) для IoT-клієнта системи «SyncBot»
+
+
+Рисунок Б.2 — UML-діаграма діяльності для IoT-клієнта системи «SyncBot»
+
+ДОДАТОК В
+     Програмний код
+     В.1 Модуль IoT-клієнта
+     GitHub репозиторій: https://github.com/NureViterDmytro/ark-pzpi-24-5-viter-dmytro/blob/main/Lab4/pzpi-24-5-viter-dmytro-lab4/iot_client.py
+1 import json
+2 import os
+3 import random
+4 import statistics
+5 import time
+6 import urllib.error
+7 import urllib.request
+8 from datetime import datetime, timezone
+9 from typing import Dict, List, Tuple
+10 
+11 CONFIG_FILE = "iot_config.json"
+12 
+13 DEFAULT_CONFIG: Dict = {
+14     "server_url": "http://127.0.0.1:8000",
+15     "device_id": 1,
+16     "telemetry_interval_sec": 3.0,
+17     "presence_threshold_cm": 12.0,
+18     "servo_min_angle": 0,
+19     "servo_max_angle": 180,
+20     "cells_count": 6,
+21     "simulation_mode": True,
+22 }
+23 
+24 def load_config() -> Dict:
+25     """Завантажує конфігурацію пристрою з JSON-файлу або створює дефолтну."""
+26     if not os.path.exists(CONFIG_FILE):
+27         save_config(DEFAULT_CONFIG)
+28         return DEFAULT_CONFIG.copy()
+29     with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+30         data = json.load(f)
+31     merged = DEFAULT_CONFIG.copy()
+32     merged.update(data)
+33     return merged
+34 
+35 def save_config(config: Dict) -> None:
+36     """Зберігає поточну конфігурацію пристрою в JSON-файл."""
+37     with open(CONFIG_FILE, "w", encoding="utf-8") as f:
+38         json.dump(config, f, ensure_ascii=False, indent=2)
+39 
+40 def update_setting(config: Dict, key: str, raw_value: str) -> Tuple[bool, str]:
+41     """Валідує та оновлює окремий параметр налаштувань IoT-клієнта."""
+42     if key not in DEFAULT_CONFIG:
+43         return False, f"Невідомий параметр: '{key}'."
+44 
+45     try:
+46         if key in ("device_id", "servo_min_angle", "servo_max_angle", "cells_count"):
+47             val = int(raw_value)
+48             if key == "cells_count" and val < 2:
+49                 return False, "Кількість комірок має бути не менше 2."
+50             if key == "device_id" and val < 1:
+51                 return False, "device_id має бути >= 1."
+52         elif key in ("telemetry_interval_sec", "presence_threshold_cm"):
+53             val = float(raw_value)
+54             if val <= 0:
+55                 return False, "Значення має бути більшим за 0."
+56         elif key == "simulation_mode":
+57             val = raw_value.lower() in ("true", "1", "yes", "так")
+58         else:
+59             val = raw_value.rstrip("/")
+60     except ValueError:
+61         return False, f"Некоректний тип значення для параметра '{key}'."
+62 
+63     config[key] = val
+64     save_config(config)
+65     return True, f"Параметр '{key}' оновлено: {val}"
+66 
+67 def reset_config() -> Dict:
+68     """Скидає налаштування до заводських значень."""
+69     cfg = DEFAULT_CONFIG.copy()
+70     save_config(cfg)
+71     return cfg
+72 
+73 def calculate_servo_angle(cell_index: int, config: Dict) -> int:
+74     """
+75     Розраховує цільовий кут повороту сервоприводу покажчика для обраної комірки.
+76     Формула лінійної інтерполяції між servo_min_angle та servo_max_angle.
+77     """
+78     cells = config["cells_count"]
+79     min_a = config["servo_min_angle"]
+80     max_a = config["servo_max_angle"]
+81 
+82     clamped_cell = max(1, min(cell_index, cells))
+83     step = (max_a - min_a) / (cells - 1)
+84     return round(min_a + (clamped_cell - 1) * step)
+85 
+86 def filter_sensor_readings(readings: List[float]) -> Dict:
+87     """
+88     Фільтрує сирі показники ультразвукового датчика відстані (см):
+89     - обчислює середнє арифметичне (ковзне середнє);
+90     - обчислює медіану для відсікання викидів;
+91     - оцінює стандартне відхилення (рівень шуму).
+92     """
+93     if not readings:
+94         return {"mean_cm": 0.0, "median_cm": 0.0, "noise_std": 0.0}
+95 
+96     mean_val = round(sum(readings) / len(readings), 2)
+97     median_val = round(statistics.median(readings), 2)
+98     std_val = round(statistics.pstdev(readings), 2) if len(readings) > 1 else 0.0
+99     return {
+100         "mean_cm": mean_val,
+101         "median_cm": median_val,
+102         "noise_std": std_val,
+103     }
+104 
+105 def detect_item_presence(readings: List[float], threshold_cm: float) -> Tuple[bool, Dict]:
+106     """Визначає наявність предмета у комірці за відфільтрованою медіаною."""
+107     stats = filter_sensor_readings(readings)
+108     is_present = stats["median_cm"] <= threshold_cm
+109     return is_present, stats
+110 
+111 def generate_sensor_sample(present: bool = True, count: int = 5) -> List[float]:
+112     """Генерує серію сирих показників датчика з реалістичним шумом."""
+113     base = 7.5 if present else 24.0
+114     samples = [round(base + random.uniform(-1.5, 1.5), 2) for _ in range(count)]
+115     # Додаємо один випадковий шумний викид, щоб показати роботу медіанного фільтра
+116     samples[random.randint(0, count - 1)] = round(base + random.choice([-6.0, 14.0]), 2)
+117     return samples
+118 
+119 def http_request(method: str, url: str, payload: Dict = None) -> Tuple[int, str]:
+120     data = None
+121     headers = {"Content-Type": "application/json", "Accept": "application/json"}
+122     if payload is not None:
+123         data = json.dumps(payload).encode("utf-8")
+124 
+125     req = urllib.request.Request(url, data=data, headers=headers, method=method)
+126     try:
+127         with urllib.request.urlopen(req, timeout=5) as resp:
+128             return resp.status, resp.read().decode("utf-8")
+129     except urllib.error.HTTPError as e:
+130         return e.code, e.read().decode("utf-8")
+131     except Exception as e:
+132         return 0, f"Помилка з'єднання із сервером: {e}"
+133 
+134 def send_device_state(config: Dict, new_state: str, is_online: bool = True) -> None:
+135     url = f"{config['server_url']}/api/v1/devices/{config['device_id']}/state"
+136     code, body = http_request("PATCH", url, {"current_state": new_state, "is_online": is_online})
+137     print(f"  [API PATCH state -> {new_state}] HTTP {code}: {body}")
+138 
+139 def send_telemetry(config: Dict, event_type: str, payload_data: Dict) -> None:
+140     url = f"{config['server_url']}/api/v1/telemetry/"
+141     body = {
+142         "device_id": config["device_id"],
+143         "run_id": None,
+144         "event_type": event_type,
+145         "payload_json": json.dumps(payload_data, ensure_ascii=False),
+146     }
+147     code, resp = http_request("POST", url, body)
+148     print(f"  [API POST telemetry ({event_type})] HTTP {code}: {resp}")
+149 
+150 def print_menu():
+151     print("\n=== SyncBot IoT Client (ESP32 Simulator) ===")
+152     print("1. Показати поточні налаштування")
+153     print("2. Змінити параметр налаштувань")
+154     print("3. Скинути налаштування до заводських")
+155     print("4. Тест бізнес-логіки: розрахунок кута сервоприводу для комірки")
+156     print("5. Тест бізнес-логіки: фільтрація датчика та детекція предмета")
+157     print("6. Запустити цикл наведення та відправки телеметрії на сервер")
+158     print("0. Вихід")
+159 
+160 def main():
+161     config = load_config()
+162     while True:
+163         print_menu()
+164         choice = input("Оберіть дію: ").strip()
+165 
+166         if choice == "1":
+167             print("\nПоточна конфігурація (iot_config.json):")
+168             print(json.dumps(config, ensure_ascii=False, indent=2))
+169 
+170         elif choice == "2":
+171             print("Доступні ключі:", ", ".join(DEFAULT_CONFIG.keys()))
+172             key = input("Введіть назву параметра: ").strip()
+173             val = input("Введіть нове значення: ").strip()
+174             ok, msg = update_setting(config, key, val)
+175             print(("OK: " if ok else "ПОМИЛКА: ") + msg)
+176 
+177         elif choice == "3":
+178             config = reset_config()
+179             print("Налаштування скинуто до заводських значень.")
+180 
+181         elif choice == "4":
+182             try:
+183                 cell = int(input(f"Введіть номер комірки (1..{config['cells_count']}): ").strip())
+184                 angle = calculate_servo_angle(cell, config)
+185                 print(f"-> Комірка #{cell} відповідає куту сервоприводу: {angle}°")
+186             except ValueError:
+187                 print("Помилка: введіть ціле число.")
+188 
+189         elif choice == "5":
+190             mode = input("Імітувати предмет у комірці? (1 - так, 0 - ні): ").strip()
+191             present_flag = mode != "0"
+192             raw = generate_sensor_sample(present=present_flag, count=5)
+193             is_present, stats = detect_item_presence(raw, config["presence_threshold_cm"])
+194             print(f"Сирі показники (см): {raw}")
+195             print(f"Відфільтровані метрики: {stats}")
+196             print(f"Поріг спрацювання: {config['presence_threshold_cm']} см")
+197             print(f"Результат детекції: {'ПРЕДМЕТ ПРИСУТНІЙ' if is_present else 'КОМІРКА ПОРОЖНЯ'}")
+198 
+199         elif choice == "6":
+200             try:
+201                 cell = int(input(f"Цільова комірка (1..{config['cells_count']}): ").strip())
+202             except ValueError:
+203                 cell = 1
+204             angle = calculate_servo_angle(cell, config)
+205             raw = generate_sensor_sample(present=True, count=5)
+206             is_present, stats = detect_item_presence(raw, config["presence_threshold_cm"])
+207 
+208             print(f"\n[IoT] Старт виконання: комірка #{cell}, кут сервоприводу = {angle}°")
+209             send_device_state(config, "pointing")
+210             time.sleep(0.5)
+211             send_telemetry(
+212                 config,
+213                 event_type="position_update",
+214                 payload_data={
+215                     "cell": cell,
+216                     "servo_angle_deg": angle,
+217                     "sensor_stats": stats,
+218                     "item_present": is_present,
+219                     "timestamp": datetime.now(timezone.utc).isoformat(),
+220                 },
+221             )
+222             time.sleep(0.5)
+223             send_device_state(config, "idle")
+224             send_telemetry(
+225                 config,
+226                 event_type="completed",
+227                 payload_data={"cell": cell, "status": "ok"},
+228             )
+229 
+230         elif choice == "0":
+231             print("Роботу IoT-клієнта завершено.")
+232             break
+233         else:
+234             print("Невідома команда, спробуйте ще раз.")
+235 
+236 if __name__ == "__main__":
+237     main()
+
+3
+
+
