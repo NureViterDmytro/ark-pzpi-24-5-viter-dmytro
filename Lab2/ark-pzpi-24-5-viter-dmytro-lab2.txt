@@ -1,0 +1,530 @@
+﻿
+Харківський національний університет радіоелектроніки
+Факультет комп’ютерних наук
+Катедра програмної інженерії
+
+
+
+
+
+ЗВІТ
+до лабораторної роботи № 2
+з дисципліни «Аналіз та рефакторинґ коду»
+на тему: «Розробка бази даних для серверної частини програмної системи та прикладного програмного інтерфейсу (API)»
+ 
+
+
+    Виконав
+ст. гр. ПЗПІ-24-5
+Вітер Дмитро
+    
+    Перевірив
+асистент катедри ПІ
+Дашенков Дмитро Сергійович
+
+
+
+
+
+
+Харків 2026
+1 ІСТОРІЯ ЗМІН
+№ДатаВерсія звітуОпис змін та виправлень122.12.20260.1Створено розділ «Завдання» та описано інженерні рішення222.12.20260.1Додано специфікацію REST API та посилання на діаграми322.12.20260.1Додано програмний код серверної частини у Додаток В422.12.20260.1Сформовано висновки та перелік використаних джерел
+
+
+2 ЗАВДАННЯ
+     У межах лабораторної роботи № 2 необхідно спроєктувати та реалізувати базу даних і прикладний програмний інтерфейс (API) для серверної частини програмно-апаратної системи керування навчальним робототехнічним стендом «SyncBot». 
+     Основні етапи виконання роботи:
+- Розробити будову програмної системи та створити UML-діаграму прецедентів (Use Case) для серверної частини.
+- Спроєктувати ER-діаграму даних та діаграму структури бази даних.
+- Реалізувати базу даних та функції взаємодії з нею із використанням ORM (SQLAlchemy).
+- Розробити специфікацію та програмну реалізацію REST API для взаємодії серверної частини з клієнтами (Android-застосунок, вебклієнт, IoT-пристрій на базі ESP32).
+- Перевірити роботу створеного програмного коду, завантажити проєкт до репозиторію GitHub (гілка main) та підготувати відеозапис демонстрації тестування.
+     
+
+3 ОПИС ВИКОНАНОЇ РОБОТИ
+     
+     3.1 Архітектура та інженерні рішення
+     
+     Для реалізації серверної частини програмної системи «SyncBot» було обрано стек технологій Python 3 + FastAPI + SQLAlchemy (ORM) + SQLite. Вибір фреймворку FastAPI зумовлений високою продуктивністю (відповідність вимозі часу відгуку до 1 секунди), вбудованою валідацією вхідних та вихідних даних через бібліотеку Pydantic, а також автоматичною генерацією інтерактивної документації Swagger UI (OpenAPI 3.1). Використання ORM SQLAlchemy дозволяє абстрагуватися від низькорівневих SQL-запитів, забезпечує захист від SQL-ін’єкцій та дозволяє у майбутньому легко мігрувати з локальної СУБД SQLite на промислову PostgreSQL. 
+     Проєкт структуровано за модульним принципом із чітким розділенням відповідальності:
+- database.py - налаштування підключення до БД SQLite та генератор сесій get_db();
+- models.py - опис ORM-моделей сутностей бази даних;
+- schemas.py - Pydantic-схеми для валідації запитів і формування відповідей API;
+- crud.py - рівень доступу до даних (створення, читання, оновлення сутностей, базові операції підтвердження команд);
+- main.py - маршрутизація REST API, обробка виняткових ситуацій (IntegrityError, перевірка передумов, HTTP-коди помилок);
+- seed.py - скрипт початкового заповнення бази даних тестовими даними (користувач, стенд ESP32, дві базові навички та їхні передумови).
+     Функціональну взаємодію акторів («Студент / Оператор», «Викладач / Адміністратор», «IoT-пристрій (ESP32)», «Зовнішня LLM») із серверною частиною відображено на UML-діаграмі прецедентів (див. додаток Б, рис. Б.1).
+
+3.2 Проєктування бази даних
+
+     Відповідно до документа Vision & Scope для системи «SyncBot» було виділено 7 основних сутностей, зв’язки між якими представлено на ER-діаграмі та діаграмі структури БД (див. додаток Б, рис. Б.2): 
+- USERS - облікові записи користувачів системи з підтримкою рольової моделі (student, teacher, admin) та локалізації (uk, en);
+- DEVICES - зареєстровані навчальні стенди ESP32 (серійний номер, токен доступу, поточний стан автомата станів idle, pointing, dispensing, paused, error, статус онлайн);
+- SKILLS - каталог навичок робота з локалізованими назвами та описами українською та англійською мовами (point_cell, dispense_item);
+- SKILL_PRECONDITIONS - правила передумов запуску навичок та перелік конфліктних навичок;
+- DRAFT_COMMANDS - чернетки команд (сформовані з голосу, текстового запиту через LLM або QR-коду), які очікують на обов’язкове ручне підтвердження оператором;
+- EXECUTION_RUNS - архів запусків (прогонів) навичок на апаратному стенді;
+- TELEMETRY_EVENTS - потік подій телеметрії, які надходять від мікроконтролера ESP32.
+
+3.3 Специфікація REST API
+
+     Для взаємодії серверної частини з клієнтами розроблено REST API. Специфікацію основних ендпоінтів наведено в таблиці 3.1.
+     
+Таблиця 3.1 — Специфікація REST API серверної частини SyncBot
+МетодURL-ендпоінтПризначенняОсновні параметри / тіло запитуКоди відповідейGET/Перевірка працездатності сервера—200 OKPOST/api/v1/users/Реєстрація користувачаemail, password, full_name, role, locale201, 400, 422GET/api/v1/users/Отримання списку користувачівQuery: role, skip, limit200, 422POST/api/v1/devices/Реєстрація стенда ESP32serial_number, name201, 409, 422GET/api/v1/devices/{device_id}Отримання стану пристроюPath: device_id200, 404, 422PATCH/api/v1/devices/{device_id}/stateОновлення стану пристроюcurrent_state, is_online200, 404, 422GET/api/v1/skills/Отримання каталогу навичокQuery: active_only200, 422POST/api/v1/skills/Додавання нової навичкиcode, name_uk, name_en, target_state201, 409, 422POST/api/v1/drafts/Створення чернетки командиuser_id, skill_id, source_type, raw_input, qr_context201, 404, 422POST/api/v1/drafts/{draft_id}/confirmРучне підтвердження чернеткиPath: draft_id, Body: device_id200, 404, 409GET/api/v1/runs/Перегляд архіву прогонівQuery: device_id, status, limit200, 422POST/api/v1/telemetry/Прийом подій телеметрії від ESP32device_id, run_id, event_type, payload_json201, 404, 422
+3.4 Програмна реалізація та тестування
+
+     Програмний код взаємодії з БД та реалізації REST API наведено в додатку В (п. В.1 - В.4). Під час перевірки роботи API через інтерактивний інтерфейс Swagger UI (http://127.0.0.1:8000/docs) було успішно виконано повний цикл тестування: перевірку доступності сервера, отримання тестового користувача, стенда ESP32 та каталогу базових навичок, створення чернетки команди, її ручне підтвердження з автоматичною перевіркою передумови стану idle та переведенням пристрою у стан pointing, запис прогону в архів та прийом події телеметрії.
+
+     
+     
+
+
+4 ВИСНОВКИ
+     Під час виконання лабораторної роботи № 2 було спроєктовано та реалізовано базу даних і прикладний програмний інтерфейс (REST API) для серверної частини програмної системи «SyncBot». У ході роботи:
+- Розроблено архітектуру серверної частини на базі Python, FastAPI та SQLAlchemy (SQLite), що забезпечує високу швидкодію та просту масштабованість.
+- Створено UML-діаграму прецедентів, ER-діаграму та діаграму структури бази даних, які охоплюють усі ключові сутності предметної області (користувачі, стенди, навички, передумови, чернетки команд, архів прогонів, телеметрія).
+- Складено специфікацію та реалізовано REST API з валідацією даних (Pydantic), обробкою помилок та підтримкою локалізованих полів (uk/en).
+- Проведено успішне функціональне тестування всіх ендпоінтів за допомогою Swagger UI.
+
+
+5 ВИКОРИСТАНІ ДЖЕРЕЛА
+1. FastAPI Documentation [Електронний ресурс]. — Режим доступу: https://fastapi.tiangolo.com/ (дата звернення: 22.12.2026).
+2. SQLAlchemy 2.0 Documentation [Електронний ресурс]. — Режим доступу: https://docs.sqlalchemy.org/en/20/ (дата звернення: 22.12.2026).
+3. Pydantic Documentation [Електронний ресурс]. — Режим доступу: https://docs.pydantic.dev/ (дата звернення: 22.12.2026).
+4. ДСТУ 3008:2015. Інформація та документація. Звіти у сфері науки і техніки. Структура та правила оформлювання. — Київ : ДП «УкрНДНЦ», 2016. — 31 с.
+5. ДСТУ 8302:2015. Інформація та документація. Бібліографічний запис. Загальні вимоги та правила складання. — К. : ДП «УкрНДНЦ», 2016. — 16 с. 
+
+
+ДОДАТОК А
+     Відеозапис
+     Відеозапис: https://youtu.be/Anyaqr-STVU
+     Хронологічний опис відеозапису:
+- 00:00 - Вступ і структура проєкту SyncBot 
+- 00:26 - Огляд моделей БД (models.py) та ініціалізації (seed.py) 
+- 00:56 - Запуск сервера Uvicorn та відкриття Swagger UI 
+- 01:16 - Тестування Health Check та ендпоінтів Users 
+- 02:09 - Тестування Devices (стан стенда ESP32 та обробка 404) 
+- 02:41 - Тестування каталогу навичок (Skills) 
+- 03:06 - Створення та ручне підтвердження чернетки команди (Drafts) 
+- 04:27 - Перевірка архіву запусків (Runs) та телеметрії (Telemetry) 
+- 05:50 - Підсумки тестування
+
+ДОДАТОК Б
+     Графічні матеріали (діаграми)
+
+Рисунок Б.1 — UML-діаграма прецедентів (Use Case) для серверної частини системи «SyncBot»
+
+
+Рисунок Б.2 — ER-діаграма даних системи «SyncBot»
+
+
+Рисунок Б.3 — Діаграма структури бази даних системи «SyncBot»
+
+ДОДАТОК В
+     Програмний код
+     В.1 Підключення до бази даних
+     GitHub репозиторій: https://github.com/NureViterDmytro/ark-pzpi-24-5-viter-dmytro/blob/main/Lab2/pzpi-24-5-viter-dmytro-lab2/database.py
+1 from sqlalchemy import create_engine
+2 from sqlalchemy.orm import sessionmaker, declarative_base
+3 
+4 SQLALCHEMY_DATABASE_URL = "sqlite:///./syncbot.db"
+5 
+6 engine = create_engine(
+7     SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False}
+8 )
+9 
+10 SessionLocal = sessionmaker(autocommit=False, autoflush=False, 
+11 bind=engine)
+12 
+13 Base = declarative_base()
+14 
+15 def get_db():
+16     """Залежність (Dependency) для отримання сесії БД на кожен HTTP-запит."""
+17     db = SessionLocal()
+18     try:
+19         yield db
+20     finally:
+21         db.close()
+
+     В.2 ORM-моделі таблиць бази даних
+     GitHub репозиторій: https://github.com/NureViterDmytro/ark-pzpi-24-5-viter-dmytro/blob/main/Lab2/pzpi-24-5-viter-dmytro-lab2/models.py
+1 from datetime import datetime, timezone
+2 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text
+3 from sqlalchemy.orm import relationship
+4 from database import Base
+
+5 def utc_now():
+6 return datetime.now(timezone.utc)
+
+7 class User(Base):
+8 __tablename__ = "users"
+
+9 id = Column(Integer, primary_key=True, index=True)
+10 email = Column(String(255), unique=True, index=True, nullable=False)
+11 password_hash = Column(String(255), nullable=False)
+12 full_name = Column(String(255), nullable=False)
+13 role = Column(String(50), default="student", nullable=False)  # student | teacher | admin
+14 locale = Column(String(10), default="uk", nullable=False)     # uk | en
+15 created_at = Column(DateTime, default=utc_now, nullable=False)
+
+16 drafts = relationship("DraftCommand", back_populates="user")
+17 runs = relationship("ExecutionRun", back_populates="user")
+
+18 class Device(Base):
+19 __tablename__ = "devices"
+
+20 id = Column(Integer, primary_key=True, index=True)
+21 serial_number = Column(String(100), unique=True, index=True, nullable=False)
+22 name = Column(String(255), nullable=False)
+23 api_token = Column(String(255), unique=True, nullable=False)
+24 current_state = Column(String(50), default="idle", nullable=False)  # idle | pointing | dispensing | paused | error
+25 is_online = Column(Boolean, default=False, nullable=False)
+26 last_seen_at = Column(DateTime, default=utc_now, nullable=False)
+
+27 runs = relationship("ExecutionRun", back_populates="device")
+28 telemetry_events = relationship("TelemetryEvent", back_populates="device")
+
+29 class Skill(Base):
+30 __tablename__ = "skills"
+
+31 id = Column(Integer, primary_key=True, index=True)
+32 code = Column(String(100), unique=True, index=True, nullable=False)
+33 name_uk = Column(String(255), nullable=False)
+34 name_en = Column(String(255), nullable=False)
+35 description_uk = Column(Text, default="", nullable=False)
+36 description_en = Column(Text, default="", nullable=False)
+37 target_state = Column(String(50), nullable=False)
+38 is_active = Column(Boolean, default=True, nullable=False)
+39 created_at = Column(DateTime, default=utc_now, nullable=False)
+
+40 preconditions = relationship("SkillPrecondition", back_populates="skill", cascade="all, delete-orphan")
+41 drafts = relationship("DraftCommand", back_populates="skill")
+42 runs = relationship("ExecutionRun", back_populates="skill")
+
+43 class SkillPrecondition(Base):
+44 __tablename__ = "skill_preconditions"
+
+45 id = Column(Integer, primary_key=True, index=True)
+46 skill_id = Column(Integer, ForeignKey("skills.id", ondelete="CASCADE"), nullable=False)
+47 required_state = Column(String(50), default="idle", nullable=False)
+48 requires_presence_sensor = Column(Boolean, default=False, nullable=False)
+49 conflict_skill_code = Column(String(100), nullable=True)
+50 error_message_uk = Column(String(255), nullable=False)
+51 error_message_en = Column(String(255), nullable=False)
+
+52 skill = relationship("Skill", back_populates="preconditions")
+
+53 class DraftCommand(Base):
+54 __tablename__ = "draft_commands"
+
+55 id = Column(Integer, primary_key=True, index=True)
+56 user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+57 skill_id = Column(Integer, ForeignKey("skills.id"), nullable=False)
+58 source_type = Column(String(50), nullable=False)  # voice | text_llm | qr
+59 raw_input = Column(Text, default="", nullable=False)
+60 qr_context = Column(String(255), nullable=True)
+61 status = Column(String(50), default="pending", nullable=False)  # pending | confirmed | rejected
+62 created_at = Column(DateTime, default=utc_now, nullable=False)
+63 confirmed_at = Column(DateTime, nullable=True)
+
+64 user = relationship("User", back_populates="drafts")
+65 skill = relationship("Skill", back_populates="drafts")
+66 execution_run = relationship("ExecutionRun", back_populates="draft", uselist=False)
+
+67 class ExecutionRun(Base):
+68 __tablename__ = "execution_runs"
+
+69 id = Column(Integer, primary_key=True, index=True)
+70 draft_id = Column(Integer, ForeignKey("draft_commands.id"), nullable=True)
+71 user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+72 device_id = Column(Integer, ForeignKey("devices.id"), nullable=False)
+73 skill_id = Column(Integer, ForeignKey("skills.id"), nullable=False)
+74 status = Column(String(50), default="queued", nullable=False)  # queued | running | paused | completed | failed
+75 started_at = Column(DateTime, default=utc_now, nullable=False)
+76 finished_at = Column(DateTime, nullable=True)
+77 result_message = Column(Text, default="", nullable=False)
+
+78 draft = relationship("DraftCommand", back_populates="execution_run")
+79 user = relationship("User", back_populates="runs")
+80 device = relationship("Device", back_populates="runs")
+81 skill = relationship("Skill", back_populates="runs")
+82 telemetry_events = relationship("TelemetryEvent", back_populates="run")
+
+83 class TelemetryEvent(Base):
+84 __tablename__ = "telemetry_events"
+
+85 id = Column(Integer, primary_key=True, index=True)
+86 device_id = Column(Integer, ForeignKey("devices.id"), nullable=False)
+87 run_id = Column(Integer, ForeignKey("execution_runs.id"), nullable=True)
+88 event_type = Column(String(100), nullable=False)  # skill_selected | position_update | completed | error
+89 payload_json = Column(Text, default="{}", nullable=False)
+90 recorded_at = Column(DateTime, default=utc_now, nullable=False)
+
+91 device = relationship("Device", back_populates="telemetry_events")
+92 run = relationship("ExecutionRun", back_populates="telemetry_events")
+
+
+     В.3 Логіка взаємодії з БД
+     GitHub репозиторій: https://github.com/NureViterDmytro/ark-pzpi-24-5-viter-dmytro/blob/main/Lab2/pzpi-24-5-viter-dmytro-lab2/crud.py
+1 import hashlib
+2 import secrets
+3 from datetime import datetime, timezone
+4 from typing import List, Optional
+5 from sqlalchemy.orm import Session
+6 import models
+7 import schemas
+
+8 def _hash_password(password: str) -> str:
+9 """Просте хешування пароля для прототипу."""
+10 return hashlib.sha256(password.encode("utf-8")).hexdigest()
+
+11 def create_user(db: Session, user: schemas.UserCreate) -> models.User:
+12 db_user = models.User(
+13 email=user.email,
+14 password_hash=_hash_password(user.password),
+15 full_name=user.full_name,
+16 role=user.role,
+17 locale=user.locale,
+18 )
+19 db.add(db_user)
+20 db.commit()
+21 db.refresh(db_user)
+22 return db_user
+
+23 def get_users(db: Session, role: Optional[str] = None, skip: int = 0, limit: int = 50) -> List[models.User]:
+24 query = db.query(models.User)
+25 if role:
+26 query = query.filter(models.User.role == role)
+27 return query.offset(skip).limit(limit).all()
+
+28 def create_device(db: Session, device: schemas.DeviceCreate) -> models.Device:
+29 db_device = models.Device(
+30 serial_number=device.serial_number,
+31 name=device.name,
+32 api_token=secrets.token_hex(16),
+33 current_state="idle",
+34 is_online=True,
+35 )
+36 db.add(db_device)
+37 db.commit()
+38 db.refresh(db_device)
+39 return db_device
+
+40 def get_device(db: Session, device_id: int) -> Optional[models.Device]:
+41 return db.query(models.Device).filter(models.Device.id == device_id).first()
+
+42 def update_device_state(
+43 db: Session, device: models.Device, state_data: schemas.DeviceStateUpdate
+44 ) -> models.Device:
+45 device.current_state = state_data.current_state
+46 device.is_online = state_data.is_online
+47 device.last_seen_at = datetime.now(timezone.utc)
+48 db.commit()
+49 db.refresh(device)
+50 return device
+
+51 def get_skills(db: Session, active_only: bool = True) -> List[models.Skill]:
+52 query = db.query(models.Skill)
+53 if active_only:
+54 query = query.filter(models.Skill.is_active == True)
+55 return query.all()
+
+56 def create_skill(db: Session, skill: schemas.SkillCreate) -> models.Skill:
+57 db_skill = models.Skill(**skill.model_dump())
+58 db.add(db_skill)
+59 db.commit()
+60 db.refresh(db_skill)
+61 return db_skill
+
+62 def create_draft(db: Session, draft: schemas.DraftCreate) -> models.DraftCommand:
+63 db_draft = models.DraftCommand(**draft.model_dump())
+64 db.add(db_draft)
+65 db.commit()
+66 db.refresh(db_draft)
+67 return db_draft
+
+68 def confirm_draft_and_create_run(
+69 db: Session, draft: models.DraftCommand, device: models.Device
+70 ) -> models.ExecutionRun:
+71 """Підтверджує чернетку команди та створює запис про запуск на стенді."""
+72 draft.status = "confirmed"
+73 draft.confirmed_at = datetime.now(timezone.utc)
+
+74 skill = db.query(models.Skill).filter(models.Skill.id == draft.skill_id).first()
+75 run = models.ExecutionRun(
+76 draft_id=draft.id,
+77 user_id=draft.user_id,
+78 device_id=device.id,
+79 skill_id=draft.skill_id,
+80 status="queued",
+81 result_message=f"Команду '{skill.code}' поставлено в чергу для {device.serial_number}",
+82 )
+83 device.current_state = skill.target_state
+84 device.last_seen_at = datetime.now(timezone.utc)
+
+85 db.add(run)
+86 db.commit()
+87 db.refresh(run)
+88 return run
+
+89 def get_runs(
+90 db: Session,
+91 device_id: Optional[int] = None,
+92 status: Optional[str] = None,
+93 limit: int = 50,
+94 ) -> List[models.ExecutionRun]:
+95 query = db.query(models.ExecutionRun)
+96 if device_id:
+97 query = query.filter(models.ExecutionRun.device_id == device_id)
+98 if status:
+99 query = query.filter(models.ExecutionRun.status == status)
+100 return query.order_by(models.ExecutionRun.started_at.desc()).limit(limit).all()
+
+101 def create_telemetry(db: Session, telemetry: schemas.TelemetryCreate) -> models.TelemetryEvent:
+102 event = models.TelemetryEvent(**telemetry.model_dump())
+103 db.add(event)
+104 db.commit()
+105 db.refresh(event)
+106 return event
+      
+     В.4 Реалізація REST API
+     GitHub репозиторій: https://github.com/NureViterDmytro/ark-pzpi-24-5-viter-dmytro/blob/main/Lab2/pzpi-24-5-viter-dmytro-lab2/main.py
+1 from typing import List, Optional
+2 from fastapi import Depends, FastAPI, HTTPException, Query, status
+3 from sqlalchemy.exc import IntegrityError
+4 from sqlalchemy.orm import Session
+5 
+6 import crud
+7 import models
+8 import schemas
+9 from database import engine, get_db
+10 
+11 models.Base.metadata.create_all(bind=engine)
+12 
+13 app = FastAPI(
+14     title="SyncBot Web API",
+15     description="Серверна частина програмно-апаратної системи керування навчальним робототехнічним стендом SyncBot",
+16     version="1.0.0",
+17 )
+18 
+19 @app.get("/", tags=["Health"])
+20 def health_check():
+21     return {"status": "ok", "service": "SyncBot API"}
+22 
+23 @app.post("/api/v1/users/", response_model=schemas.UserOut, status_code=status.HTTP_201_CREATED, tags=["Users"])
+24 def register_user(user: schemas.UserCreate, db: Session = Depends(get_db)):
+25     try:
+26         return crud.create_user(db, user)
+27     except IntegrityError:
+28         db.rollback()
+29         raise HTTPException(status_code=400, detail="Користувач з таким email вже існує")
+30 
+31 @app.get("/api/v1/users/", response_model=List[schemas.UserOut], tags=["Users"])
+32 def list_users(
+33     role: Optional[str] = Query(default=None),
+34     skip: int = 0,
+35     limit: int = 50,
+36     db: Session = Depends(get_db),
+37 ):
+38     return crud.get_users(db, role=role, skip=skip, limit=limit)
+39 
+40 @app.post("/api/v1/devices/", response_model=schemas.DeviceOut, status_code=status.HTTP_201_CREATED, tags=["Devices"])
+41 def register_device(device: schemas.DeviceCreate, db: Session = Depends(get_db)):
+42     try:
+43         return crud.create_device(db, device)
+44     except IntegrityError:
+45         db.rollback()
+46         raise HTTPException(status_code=409, detail="Пристрій з таким серійним номером вже зареєстровано")
+47 
+48 @app.get("/api/v1/devices/{device_id}", response_model=schemas.DeviceOut, tags=["Devices"])
+49 def read_device(device_id: int, db: Session = Depends(get_db)):
+50     device = crud.get_device(db, device_id)
+51     if not device:
+52         raise HTTPException(status_code=404, detail="Пристрій не знайдено")
+53     return device
+54 
+55 @app.patch("/api/v1/devices/{device_id}/state", response_model=schemas.DeviceOut, tags=["Devices"])
+56 def change_device_state(
+57     device_id: int,
+58     state_data: schemas.DeviceStateUpdate,
+59     db: Session = Depends(get_db),
+60 ):
+61     device = crud.get_device(db, device_id)
+62     if not device:
+63         raise HTTPException(status_code=404, detail="Пристрій не знайдено")
+64     return crud.update_device_state(db, device, state_data)
+65 
+66 @app.get("/api/v1/skills/", response_model=List[schemas.SkillOut], tags=["Skills"])
+67 def list_skills(active_only: bool = True, db: Session = Depends(get_db)):
+68     return crud.get_skills(db, active_only=active_only)
+69 
+70 @app.post("/api/v1/skills/", response_model=schemas.SkillOut, status_code=status.HTTP_201_CREATED, tags=["Skills"])
+71 def add_skill(skill: schemas.SkillCreate, db: Session = Depends(get_db)):
+72     try:
+73         return crud.create_skill(db, skill)
+74     except IntegrityError:
+75         db.rollback()
+76         raise HTTPException(status_code=409, detail="Навичка з таким кодом вже існує")
+77 
+78 @app.post("/api/v1/drafts/", response_model=schemas.DraftOut, status_code=status.HTTP_201_CREATED, tags=["Drafts"])
+79 def create_draft_command(draft: schemas.DraftCreate, db: Session = Depends(get_db)):
+80     user = db.query(models.User).filter(models.User.id == draft.user_id).first()
+81     if not user:
+82         raise HTTPException(status_code=404, detail="Користувача не знайдено")
+83     skill = db.query(models.Skill).filter(models.Skill.id == draft.skill_id).first()
+84     if not skill:
+85         raise HTTPException(status_code=404, detail="Навичку не знайдено")
+86     return crud.create_draft(db, draft)
+87 
+88 @app.post("/api/v1/drafts/{draft_id}/confirm", response_model=schemas.ExecutionRunOut, tags=["Drafts"])
+89 def confirm_draft(
+90     draft_id: int,
+91     payload: schemas.DraftConfirmRequest,
+92     db: Session = Depends(get_db),
+93 ):
+94     draft = db.query(models.DraftCommand).filter(models.DraftCommand.id == draft_id).first()
+95     if not draft:
+96         raise HTTPException(status_code=404, detail="Чернетку команди не знайдено")
+97     if draft.status != "pending":
+98         raise HTTPException(status_code=409, detail=f"Чернетка вже має статус '{draft.status}'")
+99 
+100     device = crud.get_device(db, payload.device_id)
+101     if not device:
+102         raise HTTPException(status_code=404, detail="Пристрій не знайдено")
+103 
+104     preconditions = (
+105         db.query(models.SkillPrecondition)
+106         .filter(models.SkillPrecondition.skill_id == draft.skill_id)
+107         .all()
+108     )
+109     for pre in preconditions:
+110         if device.current_state != pre.required_state:
+111             raise HTTPException(
+112                 status_code=409,
+113                 detail=f"Порушено передумову: {pre.error_message_uk} (поточний стан: {device.current_state})",
+114             )
+115 
+116     return crud.confirm_draft_and_create_run(db, draft, device)
+117 
+118 @app.get("/api/v1/runs/", response_model=List[schemas.ExecutionRunOut], tags=["Runs"])
+119 def list_runs(
+120     device_id: Optional[int] = None,
+121     status_filter: Optional[str] = Query(default=None, alias="status"),
+122     limit: int = 50,
+123     db: Session = Depends(get_db),
+124 ):
+125     return crud.get_runs(db, device_id=device_id, status=status_filter, limit=limit)
+126 
+127 @app.post("/api/v1/telemetry/", response_model=schemas.TelemetryOut, status_code=status.HTTP_201_CREATED, tags=["Telemetry"])
+128 def receive_telemetry(telemetry: schemas.TelemetryCreate, db: Session = Depends(get_db)):
+129     device = crud.get_device(db, telemetry.device_id)
+130     if not device:
+131         raise HTTPException(status_code=404, detail="Пристрій не знайдено")
+132     return crud.create_telemetry(db, telemetry)
+     
+     
+22
+
+
