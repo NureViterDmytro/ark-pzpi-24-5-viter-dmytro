@@ -1,0 +1,322 @@
+﻿
+Харківський національний університет радіоелектроніки
+Факультет комп’ютерних наук
+Катедра програмної інженерії
+
+
+
+
+
+ЗВІТ
+до лабораторної роботи № 3
+з дисципліни «Аналіз та рефакторинґ коду»
+на тему: «Розробка бізнес-логіки та функцій адміністрування серверної частини програмної системи»
+ 
+
+
+    Виконав
+ст. гр. ПЗПІ-24-5
+Вітер Дмитро
+    
+    Перевірив
+асистент катедри ПІ
+Дашенков Дмитро Сергійович
+
+
+
+
+
+
+Харків 2026
+1 ІСТОРІЯ ЗМІН
+№ДатаВерсія звітуОпис змін та виправлень123.12.20260.1Створено розділ «Завдання» та описано інженерні рішення223.12.20260.1Додано специфікацію нових ендпоінтів бізнес-логіки та адміністрування323.12.20260.1Додано програмний код модулів business_logic.py та admin.py у Додаток В423.12.20260.1Сформовано висновки та перелік використаних джерел
+
+
+2 ЗАВДАННЯ
+     У межах лабораторної роботи № 3 необхідно розробити бізнес-логіку та функції адміністрування для серверної частини програмно-апаратної системи керування навчальним робототехнічним стендом «SyncBot», створеної у попередній лабораторній роботі. 
+     Основні етапи виконання роботи: 
+- розробити бізнес-логіку серверної частини програмної системи (автомат станів, евристичне розпізнавання команд, розрахунок статистичних метрик); 
+- розробити функції адміністрування серверної частини (системна статистика, керування ролями, резервне копіювання БД, експорт та імпорт каталогу навичок); 
+- створити програмну реалізацію бізнес-логіки та функцій адміністрування серверної частини; 
+- створити UML-діаграму діяльності (Activity Diagram) та UML-діаграму взаємодії (Sequence Diagram) для серверної частини; 
+- перевірити роботу створеного програмного коду через Swagger UI, оновити проєкт у репозиторії GitHub (гілка main) та підготувати відеозапис демонстрації тестування.
+     
+
+3 ОПИС ВИКОНАНОЇ РОБОТИ
+     
+     3.1 Архітектура та інженерні рішення
+     
+      Серверну частину програмної системи «SyncBot» розширено на базі наявного стеку технологій Python 3 + FastAPI + SQLAlchemy (ORM) + SQLite. Для дотримання принципу розділення відповідальності (Separation of Concerns) нову функціональність винесено у два окремі модулі:
+- business_logic.py - модуль бізнес-логіки та математичної обробки даних; 
+- admin.py - модуль адміністративних функцій, підключений до основного застосунку main.py за допомогою APIRouter.
+     Логіку виконання основних процесів обробки запитів, валідації передумов і взаємодії компонентів системи відображено на UML-діаграмі діяльності та UML-діаграмі взаємодії (див. додаток Б, рис. Б.1, Б.2).
+
+     3.2 Бізнес-логіка серверної частини
+
+     У модулі business_logic.py реалізовано три основні алгоритми: 
+- валідація переходів скінченного автомата станів (validate_state_transition) - контролює допустимі переходи між станами навчального стенда ESP32 (idle, pointing, dispensing, paused, error). Наприклад, перехід зі стану error дозволено виключно у стан idle, що запобігає некоректній роботі обладнання; 
+- евристичний аналіз текстової команди (analyze_text_for_skill) - реалізує попереднє розпізнавання навички за ключовими словами (імітація підбору чернетки через LLM) з обчисленням нормалізованого коефіцієнта впевненості confidence у діапазоні від 0.0 до 1.0 за формулою min(1.0, 0.5 + 0.25 * matches); 
+- обчислення статистичних метрик надійності пристрою (calculate_device_metrics) - на основі архіву запусків ExecutionRun розраховує загальну кількість прогонів, розподіл за статусами (completed, failed, paused, queued/running), а також відсоток успішних (success_rate_percent) і помилкових (failure_rate_percent) виконань.
+
+3.3  Функції адміністрування серверної частини
+
+     У модулі admin.py реалізовано набір адміністративних ендпоінтів (префікс /api/v1/admin): 
+- системна статистика (GET /api/v1/admin/stats) - повертає зведені лічильники за всіма таблицями БД (користувачі, стенди, стенди онлайн, навички, очікувані чернетки, прогони, події телеметрії); 
+- управління ролями користувачів (PATCH /api/v1/admin/users/{user_id}/role) - дозволяє адміністратору змінювати роль користувача в межах допустимих значень (student, teacher, admin) із валідацією помилки 400 Bad Request; 
+- резервне копіювання БД (POST /api/v1/admin/backup) - створює резервну копію файлу syncbot.db у директорії backups/ із міткою часу UTC у назві та повертає розмір копії в байтах; 
+- експорт та імпорт каталогу навичок (GET /api/v1/admin/export/skills, POST /api/v1/admin/import/skills) - забезпечують вивантаження каталогу навичок у формат JSON та їхнє пакетне відновлення без створення дублікатів (оновлення за унікальним полем code).
+
+     3.4 Специфікація нових ендпоінтів REST API
+     
+     Специфікацію ендпоінтів бізнес-логіки та адміністрування наведено в таблиці 3.1.
+     
+Таблиця 3.1 — Специфікація нових ендпоінтів REST API системи «SyncBot»
+МетодURL-ендпоінтПризначенняОсновні параметри / тіло запитуКоди відповідейPOST/api/v1/logic/suggest-skillПідбір навички за текстомQuery: text200, 422GET/api/v1/logic/devices/{device_id}/metricsСтатистика надійності стендаPath: device_id200, 404, 422POST/api/v1/logic/validate-transitionПеревірка переходу станівQuery: current_state, target_state200, 422GET/api/v1/admin/statsЗагальна статистика системи—200PATCH/api/v1/admin/users/{user_id}/roleЗміна ролі користувачаPath: user_id, Body: role200, 400, 404, 422POST/api/v1/admin/backupСтворення резервної копії БД—201, 404, 500GET/api/v1/admin/export/skillsЕкспорт каталогу навичок—200POSTapi/v1/admin/import/skillsІмпорт каталогу навичокBody: skills (JSON)200, 422
+3.5 Програмна реалізація та тестування
+
+     Програмний код розроблених модулів наведено в додатку В (п. В.1 – В.2). Під час перевірки через Swagger UI ([http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)) було успішно протестовано всі 8 нових ендпоінтів: коректне розпізнавання навички point_cell для запиту «Покажи комірку 3», блокування недозволеного переходу з error до pointing та дозвіл переходу з idle до pointing, розрахунок метрик для стенда id=1, отримання зведеної статистики, валідацію та зміну ролі користувача, створення резервної копії syncbot.db у директорії backups/, а також експорт і повторний імпорт каталогу навичок без дублювання записів (created: 0, updated: 2).
+
+     
+     
+
+
+4 ВИСНОВКИ
+     Під час виконання лабораторної роботи № 3 було розроблено та інтегровано бізнес-логіку й функції адміністрування до серверної частини програмної системи «SyncBot». У ході роботи: 
+- реалізовано скінченний автомат перевірки безпечних переходів станів стенда ESP32, евристичний парсер команд із коефіцієнтом впевненості та розрахунок метрик надійності прогонів; 
+- розроблено адміністративні функції: системну статистику, управління ролями користувачів, резервне копіювання БД SQLite, експорт та імпорт каталогу навичок у форматі JSON; 
+- створено UML-діаграму діяльності та UML-діаграму взаємодії для серверної частини; 
+- проведено успішне функціональне тестування всіх нових ендпоінтів у Swagger UI.
+
+
+5 ВИКОРИСТАНІ ДЖЕРЕЛА
+1. FastAPI Documentation [Електронний ресурс]. — Режим доступу: https://fastapi.tiangolo.com/ (дата звернення: 23.12.2026).
+2. SQLAlchemy 2.0 Documentation [Електронний ресурс]. — Режим доступу: https://docs.sqlalchemy.org/en/20/ (дата звернення: 23.12.2026).
+3. Pydantic Documentation [Електронний ресурс]. — Режим доступу: https://docs.pydantic.dev/ (дата звернення: 23.12.2026).
+4. ДСТУ 3008:2015. Інформація та документація. Звіти у сфері науки і техніки. Структура та правила оформлювання. — Київ : ДП «УкрНДНЦ», 2016. — 31 с. 
+5. ДСТУ 8302:2015. Інформація та документація. Бібліографічний запис. Загальні вимоги та правила складання. — К. : ДП «УкрНДНЦ», 2016. — 16 с. 
+
+
+ДОДАТОК А
+     Відеозапис
+     Відеозапис: https://youtu.be/NwS1fKoBRBU
+     Хронологічний опис відеозапису:
+- 00:00 - Вступ і структура змін у проєкті SyncBot 
+- 00:28 - Огляд коду business_logic.py та admin.py 
+- 01:13 - Запуск сервера Uvicorn та нові секції у Swagger UI 
+- 01:31 - Тестування бізнес-логіки: розпізнавання навички (suggest-skill) 
+- 02:08 - Тестування автомата станів ESP32 (validate-transition) 
+- 02:56 - Тестування метрик надійності пристрою (metrics) 
+- 03:22 - Адміністрування: статистика системи та зміна ролі користувача 
+- 04:28 - Адміністрування: резервне копіювання БД, експорт та імпорт навичок 
+- 06:04 - Підсумки тестування
+
+ДОДАТОК Б
+     Графічні матеріали (діаграми)
+
+Рисунок Б.1 — UML-діаграма діяльності для серверної частини системи «SyncBot»
+
+
+Рисунок Б.2 — UML-діаграма взаємодії для серверної частини системи «SyncBot»
+
+
+ДОДАТОК В
+     Програмний код
+     В.1 Модуль бізнес-логіки
+     GitHub репозиторій: https://github.com/NureViterDmytro/ark-pzpi-24-5-viter-dmytro/blob/main/Lab3/pzpi-24-5-viter-dmytro-lab3/business_logic.py
+1 from datetime import datetime, timezone
+2 from typing import Dict, List, Optional, Tuple
+3 from sqlalchemy.orm import Session
+4 import models
+5 
+6 ALLOWED_TRANSITIONS: Dict[str, List[str]] = {
+7     "idle": ["pointing", "dispensing", "paused", "error"],
+8     "pointing": ["idle", "paused", "error"],
+9     "dispensing": ["idle", "paused", "error"],
+10     "paused": ["idle", "pointing", "dispensing", "error"],
+11     "error": ["idle"],
+12 }
+13 
+14 SKILL_KEYWORDS: Dict[str, List[str]] = {
+15     "point_cell": ["покажи", "покажчик", "комірка", "комірку", "point", "cell", "show"],
+16     "dispense_item": ["подай", "видай", "предмет", "dispense", "give", "item"],
+17 }
+18 
+19 def validate_state_transition(current_state: str, target_state: str) -> Tuple[bool, str]:
+20 
+21     allowed = ALLOWED_TRANSITIONS.get(current_state, [])
+22     if target_state not in allowed:
+23         return (
+24             False,
+25             f"Недозволений перехід автомата станів: '{current_state}' -> '{target_state}'. "
+26             f"Дозволені стани: {', '.join(allowed) if allowed else 'немає'}.",
+27         )
+28     return True, "Перехід дозволено."
+29 
+30 def analyze_text_for_skill(raw_text: str) -> Tuple[Optional[str], float]:
+31     if not raw_text or not raw_text.strip():
+32         return None, 0.0
+33 
+34     normalized = raw_text.lower()
+35     best_code: Optional[str] = None
+36     best_score = 0.0
+37 
+38     for skill_code, keywords in SKILL_KEYWORDS.items():
+39         matches = sum(1 for kw in keywords if kw in normalized)
+40         if matches > 0:
+41             score = min(1.0, round(0.5 + 0.25 * matches, 2))
+42             if score > best_score:
+43                 best_score = score
+44                 best_code = skill_code
+45 
+46     return best_code, best_score
+47 
+48 def calculate_device_metrics(db: Session, device_id: int) -> Dict:
+49     runs = db.query(models.ExecutionRun).filter(models.ExecutionRun.device_id == device_id).all()
+50     total = len(runs)
+51     if total == 0:
+52         return {
+53             "device_id": device_id,
+54             "total_runs": 0,
+55             "completed_runs": 0,
+56             "failed_runs": 0,
+57             "paused_runs": 0,
+58             "queued_or_running": 0,
+59             "success_rate_percent": 0.0,
+60             "failure_rate_percent": 0.0,
+61             "calculated_at": datetime.now(timezone.utc).isoformat(),
+62         }
+63 
+64     completed = sum(1 for r in runs if r.status == "completed")
+65     failed = sum(1 for r in runs if r.status == "failed")
+66     paused = sum(1 for r in runs if r.status == "paused")
+67     active = sum(1 for r in runs if r.status in ("queued", "running"))
+68 
+69     return {
+70         "device_id": device_id,
+71         "total_runs": total,
+72         "completed_runs": completed,
+73         "failed_runs": failed,
+74         "paused_runs": paused,
+75         "queued_or_running": active,
+76         "success_rate_percent": round((completed / total) * 100, 2),
+77         "failure_rate_percent": round((failed / total) * 100, 2),
+78         "calculated_at": datetime.now(timezone.utc).isoformat(),
+79     }
+
+
+     В.2 Модуль адміністрування
+     GitHub репозиторій: https://github.com/NureViterDmytro/ark-pzpi-24-5-viter-dmytro/blob/main/Lab3/pzpi-24-5-viter-dmytro-lab3/admin.py
+1 import os
+2 import shutil
+3 from datetime import datetime, timezone
+4 from typing import Any, Dict, List
+5 from fastapi import APIRouter, Depends, HTTPException, Query, status
+6 from pydantic import BaseModel
+7 from sqlalchemy.orm import Session
+8 
+9 import models
+10 from database import get_db
+11 
+12 router = APIRouter(prefix="/api/v1/admin", tags=["Admin"])
+13 
+14 DB_PATH = "syncbot.db"
+15 BACKUP_DIR = "backups"
+16 
+17 class RoleUpdate(BaseModel):
+18     role: str  
+19 
+20 class ExportPayload(BaseModel):
+21     skills: List[Dict[str, Any]]
+22 
+23 @router.get("/stats")
+24 def get_system_stats(db: Session = Depends(get_db)):
+25     return {
+26         "users_total": db.query(models.User).count(),
+27         "devices_total": db.query(models.Device).count(),
+28         "devices_online": db.query(models.Device).filter(models.Device.is_online == True).count(),
+29         "skills_total": db.query(models.Skill).count(),
+30         "drafts_pending": db.query(models.DraftCommand).filter(models.DraftCommand.status == "pending").count(),
+31         "runs_total": db.query(models.ExecutionRun).count(),
+32         "telemetry_events_total": db.query(models.TelemetryEvent).count(),
+33         "timestamp": datetime.now(timezone.utc).isoformat(),
+34     }
+35 
+36 @router.patch("/users/{user_id}/role")
+37 def update_user_role(user_id: int, body: RoleUpdate, db: Session = Depends(get_db)):
+38     if body.role not in ("student", "teacher", "admin"):
+39         raise HTTPException(status_code=400, detail="Неприпустима роль. Дозволено: student, teacher, admin")
+40     user = db.query(models.User).filter(models.User.id == user_id).first()
+41     if not user:
+42         raise HTTPException(status_code=404, detail="Користувача не знайдено")
+43     user.role = body.role
+44     db.commit()
+45     db.refresh(user)
+46     return {"id": user.id, "email": user.email, "role": user.role}
+47 
+48 @router.post("/backup", status_code=status.HTTP_201_CREATED)
+49 def create_database_backup():
+50     if not os.path.exists(DB_PATH):
+51         raise HTTPException(status_code=404, detail="Файл бази даних не знайдено")
+52     os.makedirs(BACKUP_DIR, exist_ok=True)
+53     stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+54     backup_file = os.path.join(BACKUP_DIR, f"syncbot_backup_{stamp}.db")
+55     try:
+56         shutil.copy2(DB_PATH, backup_file)
+57     except Exception as exc:
+58         raise HTTPException(status_code=500, detail=f"Помилка резервного копіювання: {exc}")
+59     return {
+60         "message": "Резервну копію успішно створено",
+61         "backup_file": backup_file,
+62         "size_bytes": os.path.getsize(backup_file),
+63     }
+64 
+65 @router.get("/export/skills")
+66 def export_skills(db: Session = Depends(get_db)):
+67     skills = db.query(models.Skill).all()
+68     return {
+69         "exported_at": datetime.now(timezone.utc).isoformat(),
+70         "count": len(skills),
+71         "skills": [
+72             {
+73                 "code": s.code,
+74                 "name_uk": s.name_uk,
+75                 "name_en": s.name_en,
+76                 "description_uk": s.description_uk,
+77                 "description_en": s.description_en,
+78                 "target_state": s.target_state,
+79                 "is_active": s.is_active,
+80             }
+81             for s in skills
+82         ],
+83     }
+84 
+85 @router.post("/import/skills")
+86 def import_skills(payload: ExportPayload, db: Session = Depends(get_db)):
+87     created, updated = 0, 0
+88     for item in payload.skills:
+89         code = item.get("code")
+90         if not code:
+91             continue
+92         existing = db.query(models.Skill).filter(models.Skill.code == code).first()
+93         if existing:
+94             existing.name_uk = item.get("name_uk", existing.name_uk)
+95             existing.name_en = item.get("name_en", existing.name_en)
+96             existing.target_state = item.get("target_state", existing.target_state)
+97             existing.is_active = item.get("is_active", existing.is_active)
+98             updated += 1
+99         else:
+100             db.add(models.Skill(
+101                 code=code,
+102                 name_uk=item.get("name_uk", code),
+103                 name_en=item.get("name_en", code),
+104                 description_uk=item.get("description_uk", ""),
+105                 description_en=item.get("description_en", ""),
+106                 target_state=item.get("target_state", "idle"),
+107                 is_active=item.get("is_active", True),
+108             ))
+109             created += 1
+110     db.commit()
+111     return {"created": created, "updated": updated}
+17
+
+
